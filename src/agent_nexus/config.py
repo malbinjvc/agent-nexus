@@ -12,10 +12,11 @@ class Settings(BaseSettings):
     openai_embedding_model: str = "text-embedding-3-small"
 
     # App
-    app_host: str = "0.0.0.0"
+    app_host: str = "127.0.0.1"
     app_port: int = 8000
     app_debug: bool = False
     log_level: str = "INFO"
+    api_key: str = ""
 
     # Vector Store
     chroma_persist_dir: str = "./chroma_data"

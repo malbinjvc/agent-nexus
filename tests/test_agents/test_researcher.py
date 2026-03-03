@@ -31,6 +31,14 @@ class TestCalculatorTool:
         result = calculator.invoke("2 ** 10")
         assert result == "1024"
 
+    def test_rejects_code_injection(self):
+        result = calculator.invoke("__import__('os').system('echo hacked')")
+        assert "Error" in result
+
+    def test_rejects_attribute_access(self):
+        result = calculator.invoke("().__class__.__bases__[0]")
+        assert "Error" in result
+
 
 class TestDateTimeTool:
     """Tests for the get_current_datetime tool."""

@@ -7,9 +7,15 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from agent_nexus import __version__
 from agent_nexus.api.routes import router
+from agent_nexus.config import settings
 from agent_nexus.utils.logger import setup_logger
 
 logger = setup_logger("agent_nexus.main")
+
+ALLOWED_ORIGINS = [
+    "http://localhost:3000",
+    "http://localhost:8000",
+]
 
 
 @asynccontextmanager
@@ -28,16 +34,16 @@ app = FastAPI(
     "supervisor architecture for intelligent task completion.",
     version=__version__,
     lifespan=lifespan,
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url="/docs" if settings.app_debug else None,
+    redoc_url="/redoc" if settings.app_debug else None,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 app.include_router(router, prefix="/api/v1")

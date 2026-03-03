@@ -7,7 +7,12 @@ class ChatRequest(BaseModel):
     """Chat request payload."""
 
     message: str = Field(..., min_length=1, max_length=10000, description="User message")
-    session_id: str = Field(default="default", description="Conversation session ID")
+    session_id: str = Field(
+        default="default",
+        max_length=64,
+        pattern=r"^[a-zA-Z0-9_-]+$",
+        description="Conversation session ID",
+    )
 
 
 class ChatResponse(BaseModel):
@@ -21,8 +26,13 @@ class ChatResponse(BaseModel):
 class DocumentIngestRequest(BaseModel):
     """Document ingestion request payload."""
 
-    content: str = Field(..., min_length=1, description="Document text content")
-    source: str = Field(default="user_upload", description="Source identifier for the document")
+    content: str = Field(..., min_length=1, max_length=500_000, description="Document text content")
+    source: str = Field(
+        default="user_upload",
+        max_length=256,
+        pattern=r"^[a-zA-Z0-9_./-]+$",
+        description="Source identifier for the document",
+    )
 
 
 class DocumentIngestResponse(BaseModel):

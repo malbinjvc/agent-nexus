@@ -17,14 +17,22 @@ text_splitter = RecursiveCharacterTextSplitter(
 )
 
 
+ALLOWED_UPLOAD_DIR = Path("./documents").resolve()
+
+
 def load_text_file(file_path: str) -> list[Document]:
-    """Load a text file and split into chunks."""
-    path = Path(file_path)
-    if not path.exists():
+    """Load a text file and split into chunks.
+
+    The file must reside within the allowed upload directory for safety.
+    """
+    resolved = Path(file_path).resolve()
+    if not resolved.is_relative_to(ALLOWED_UPLOAD_DIR):
+        raise ValueError(f"Access denied: path must be within {ALLOWED_UPLOAD_DIR}")
+    if not resolved.exists():
         raise FileNotFoundError(f"File not found: {file_path}")
 
-    content = path.read_text(encoding="utf-8")
-    docs = [Document(page_content=content, metadata={"source": str(path), "type": "text"})]
+    content = resolved.read_text(encoding="utf-8")
+    docs = [Document(page_content=content, metadata={"source": str(resolved.name), "type": "text"})]
     return text_splitter.split_documents(docs)
 
 

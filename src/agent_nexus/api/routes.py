@@ -1,9 +1,10 @@
 """FastAPI route handlers."""
 
 import json
-from typing import AsyncGenerator
+from typing import Annotated, AsyncGenerator
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Security
+from fastapi.security import APIKeyHeader
 from langchain_core.messages import HumanMessage
 from sse_starlette.sse import EventSourceResponse
 
@@ -22,11 +23,24 @@ from agent_nexus.api.schemas import (
     RAGQueryRequest,
     RAGQueryResponse,
 )
+from agent_nexus.config import settings
 from agent_nexus.rag.retriever import create_rag_chain
 from agent_nexus.tools.document_loader import load_text_content
 from agent_nexus.utils.logger import setup_logger
 
 logger = setup_logger("agent_nexus.api.routes")
+
+api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+
+async def verify_api_key(api_key: str = Security(api_key_header)) -> str:
+    """Verify API key from request header. Skipped if no key is configured."""
+    if not settings.api_key:
+        return "no-auth"
+    if not api_key or api_key != settings.api_key:
+        raise HTTPException(status_code=403, detail="Invalid or missing API key")
+    return api_key
+
 
 router = APIRouter()
 
@@ -49,7 +63,7 @@ async def health_check():
 
 
 @router.post("/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest):
+async def chat(request: ChatRequest, _: str = Depends(verify_api_key)):
     """Send a message to the multi-agent system.
 
     The supervisor will route your request to the appropriate agent(s)
@@ -81,12 +95,12 @@ async def chat(request: ChatRequest):
             agents_used=agents_used,
         )
     except Exception as e:
-        logger.error("Chat error: %s", e)
-        raise HTTPException(status_code=500, detail=f"Agent processing error: {str(e)}")
+        logger.error("Chat error: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="An internal error occurred. Please try again.")
 
 
 @router.post("/chat/stream")
-async def chat_stream(request: ChatRequest):
+async def chat_stream(request: ChatRequest, _: str = Depends(verify_api_key)):
     """Stream a response from the multi-agent system using Server-Sent Events."""
     logger.info("Stream request (session: %s): %s", request.session_id, request.message[:100])
 
@@ -128,14 +142,14 @@ async def chat_stream(request: ChatRequest):
                 "data": json.dumps({"agents_used": agents_used}),
             }
         except Exception as e:
-            logger.error("Stream error: %s", e)
-            yield {"event": "error", "data": json.dumps({"error": str(e)})}
+            logger.error("Stream error: %s", e, exc_info=True)
+            yield {"event": "error", "data": json.dumps({"error": "An internal error occurred."})}
 
     return EventSourceResponse(event_generator())
 
 
 @router.post("/documents/ingest", response_model=DocumentIngestResponse)
-async def ingest_document(request: DocumentIngestRequest):
+async def ingest_document(request: DocumentIngestRequest, _: str = Depends(verify_api_key)):
     """Ingest a document into the RAG vector store."""
     logger.info("Ingesting document from source: %s", request.source)
 
@@ -151,12 +165,12 @@ async def ingest_document(request: DocumentIngestRequest):
             total_documents=total,
         )
     except Exception as e:
-        logger.error("Ingestion error: %s", e)
-        raise HTTPException(status_code=500, detail=f"Document ingestion error: {str(e)}")
+        logger.error("Ingestion error: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="An internal error occurred. Please try again.")
 
 
 @router.post("/documents/query", response_model=RAGQueryResponse)
-async def query_documents(request: RAGQueryRequest):
+async def query_documents(request: RAGQueryRequest, _: str = Depends(verify_api_key)):
     """Query ingested documents using RAG."""
     logger.info("RAG query: %s", request.question[:100])
 
@@ -177,12 +191,12 @@ async def query_documents(request: RAGQueryRequest):
     except HTTPException:
         raise
     except Exception as e:
-        logger.error("RAG query error: %s", e)
-        raise HTTPException(status_code=500, detail=f"RAG query error: {str(e)}")
+        logger.error("RAG query error: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="An internal error occurred. Please try again.")
 
 
 @router.get("/sessions")
-async def list_sessions():
+async def list_sessions(_: str = Depends(verify_api_key)):
     """List active conversation sessions."""
     memory = get_conversation_memory()
     sessions = memory.get_active_sessions()
@@ -190,7 +204,7 @@ async def list_sessions():
 
 
 @router.delete("/sessions/{session_id}")
-async def clear_session(session_id: str):
+async def clear_session(session_id: str, _: str = Depends(verify_api_key)):
     """Clear conversation history for a session."""
     memory = get_conversation_memory()
     memory.clear_session(session_id)
